@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>瑞源阿宗海產 - 訂單管理系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; }
+        .sticky-header { position: sticky; top: 0; z-index: 50; }
+        .tab-active { border-bottom: 4px solid white; font-weight: bold; }
+        
+        @media (max-width: 768px) {
+            .mobile-card {
+                display: block;
+                border: 1px solid #e5e7eb;
+                margin-bottom: 1rem;
+                padding: 1rem;
+                border-radius: 0.75rem;
+                background: white;
+                box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            }
+            .desktop-table { display: none; }
+        }
+        @media (min-width: 769px) {
+            .mobile-view { display: none; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen pb-10">
+
+    <!-- Header & Tabs -->
+    <header class="bg-blue-600 text-white shadow-lg sticky-header">
+        <div class="max-w-4xl mx-auto p-4">
+            <h1 class="text-xl font-bold flex items-center justify-between">
+                <span>瑞源阿宗海產 🏮</span>
+                <span id="orderCount" class="text-sm bg-blue-700 px-3 py-1 rounded-full font-normal">讀取中...</span>
+            </h1>
+            
+            <!-- 分頁切換 -->
+            <div class="flex mt-4 border-b border-blue-400">
+                <button onclick="switchTab('combo')" id="tab-combo" class="flex-1 py-2 text-center tab-active">套餐清單</button>
+                <button onclick="switchTab('single')" id="tab-single" class="flex-1 py-2 text-center text-blue-200">單點清單</button>
+            </div>
+
+            <div class="mt-4 relative">
+                <input type="text" id="searchInput" 
+                    placeholder="搜尋姓名、編號或備註..." 
+                    class="w-full p-3 rounded-xl text-gray-800 shadow-inner focus:ring-2 focus:ring-blue-400 outline-none"
+                    onkeyup="handleSearch()">
+                <div class="absolute right-3 top-3 text-gray-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto p-4">
+        <!-- 電腦版表格 -->
+        <div class="desktop-table bg-white rounded-xl shadow overflow-hidden">
+            <table class="w-full text-left">
+                <thead class="bg-slate-100 text-slate-600 text-sm">
+                    <tr>
+                        <th class="p-4">編號</th>
+                        <th class="p-4">訂購人</th>
+                        <th class="p-4" id="col-qty">套餐數量</th>
+                        <th class="p-4" id="col-note">另外單點 / 備註</th>
+                        <th class="p-4">總金額</th>
+                        <th class="p-4">訂金</th>
+                        <th class="p-4">應收金額</th>
+                    </tr>
+                </thead>
+                <tbody id="desktopBody"></tbody>
+            </table>
+        </div>
+
+        <!-- 手機版列表 -->
+        <div id="mobileList" class="mobile-view"></div>
+
+        <!-- 無結果顯示 -->
+        <div id="noResult" class="hidden text-center py-20 text-gray-500">
+            <p class="text-lg">找不到相符的訂單 🔍</p>
+        </div>
+    </main>
+
+    <script>
+
+        const dishList = [
+            { key: 'sea', label: '海鮮羹' },
+            { key: 'rice', label: '櫻花蝦米糕' },
+            { key: 'shrimp', label: '酒香蝦' },
+            { key: 'grain', label: '養生雞湯' },
+            { key: 'buddha', label: '佛跳牆' },
+            { key: 'fish', label: '清蒸魚' },
+            { key: 'ribs', label: '蜜汁子排' },
+            { key: 'ball', label: '蹄膀' },
+            { key: 'trotter', label: '滷豬全腿' },
+            { key: 'lamb', label: '紅燒羊肉煲' },
+            { key: 'fried', label: '藥膳羊肉爐' }
+        ];
+
+
+        // 套餐資料
+        const comboOrders = [
+            {id:1, name:"古春義", qty:"1份", note:"", total:4500, deposit:1000, bal:3500},
+            {id:2, name:"黃志鋒", qty:"1份", note:"", total:4500, deposit:4500, bal:0},
+            {id:3, name:"楊慧瑾", qty:"1份", note:"", total:4500, deposit:4500, bal:0},
+            {id:4, name:"李金郎", qty:"1份", note:"", total:4500, deposit:4500, bal:0},
+            {id:5, name:"陳國生", qty:"1份", note:"", total:4500, deposit:4500, bal:0},
+            {id:6, name:"林紀文", qty:"1份", note:"", total:4500, deposit:1500, bal:3000},
+            {id:7, name:"洪誠業（龍田）", qty:"1份", note:"米糕 1份", total:4900, deposit:4900, bal:0},
+            {id:8, name:"蕭欣安", qty:"1份", note:"", total:4500, deposit:4500, bal:0},
+            {id:9, name:"金英", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:10, name:"阿助", qty:"2份", note:"中午拿", total:9000, deposit:0, bal:9000},
+            {id:11, name:"林小梅", qty:"1份", note:"", total:4500, deposit:2000, bal:2500},
+            {id:12, name:"涂明松", qty:"1份", note:"羊肉羹 1份", total:4900, deposit:4900, bal:0},
+            {id:13, name:"張巨源", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:14, name:"朱海山", qty:"2份", note:"", total:9000, deposit:0, bal:9000},
+            {id:15, name:"林正權", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:16, name:"高明德", qty:"1份", note:"", total:4500, deposit:4500, bal:0},
+            {id:17, name:"陳希(瑞和)", qty:"2份", note:"", total:9000, deposit:1000, bal:8000},
+            {id:18, name:"林蕾夢", qty:"1份", note:"", total:4500, deposit:2000, bal:2500},
+            {id:19, name:"高太太（南王）", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:20, name:"高政海（電光）", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:21, name:"高義順（電光）", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:22, name:"余正雄（永康）", qty:"1份", note:"", total:4500, deposit:4500, bal:0},
+            {id:23, name:"楊仁傑（關山）", qty:"2份", note:"", total:9000, deposit:2000, bal:7000},
+            {id:24, name:"余志明", qty:"1份", note:"", total:4500, deposit:2000, bal:2500},
+            {id:25, name:"邱忠明（Ｆ野）", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:26, name:"余金妹（中野）", qty:"1份", note:"海鮮羹1份、蹄膀1份", total:5300, deposit:1300, bal:4000},
+            {id:27, name:"琴姐", qty:"1份", note:"不要魚改燒子排1份", total:4500, deposit:0, bal:4500},
+            {id:28, name:"吾外", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:29, name:"朱東洲", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:30, name:"林武雄（龍田）", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:31, name:"杜先生（電光）", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:32, name:"陳小姐（中野）", qty:"5份", note:"桌椅、鐵架、附丁", total:22500, deposit:0, bal:22500},
+            {id:33, name:"紅葉祖望", qty:"2份", note:"中午前冷凍提領;不要炸物改羊肉羹", total:9000, deposit:0, bal:9000},
+            {id:34, name:"邱玉美（武陵）", qty:"1份", note:"旭蟹 1份", total:5000, deposit:0, bal:5000},
+            {id:35, name:"高鈺如", qty:"1份", note:"中午拿", total:4500, deposit:0, bal:4500},
+            {id:36, name:"林文隆", qty:"1份", note:"中午拿", total:4500, deposit:0, bal:4500},
+            {id:37, name:"潘文明", qty:"1份", note:"旭蟹 1份", total:7000, deposit:0, bal:7000},
+            {id:38, name:"侯先生（新豐）", qty:"1份", note:"旭蟹 1份 (一般碗盤)", total:5000, deposit:0, bal:5000},
+            {id:39, name:"吳宗朵（景豐）", qty:"1份", note:"(一般碗盤)", total:4500, deposit:4500, bal:0},
+            {id:40, name:"施餘非", qty:"2份", note:"", total:9000, deposit:9000, bal:0},
+            {id:41, name:"李欣香（電光）", qty:"2份", note:"", total:9000, deposit:1000, bal:8000},
+            {id:42, name:"阿坪（武陵）", qty:"1份", note:"龍蝦 1份, 旭蟹 1份", total:6000, deposit:0, bal:6000},
+            {id:43, name:"陳建成", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:44, name:"林正義（小五）", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:45, name:"陳萬寶", qty:"2份", note:"", total:9000, deposit:0, bal:9000},
+            {id:46, name:"周先生（崁頂）", qty:"3份", note:"", total:13500, deposit:0, bal:13500},
+            {id:47, name:"林金生", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:48, name:"吳銘福", qty:"1份", note:"", total:4500, deposit:4500, bal:0},
+            {id:49, name:"古竹君（延平）", qty:"3份", note:"", total:13500, deposit:0, bal:13500},
+            {id:50, name:"吳朵盛（）", qty:"1份", note:"", total:4500, deposit:0, bal:4500},
+            {id:51, name:"牛公", qty:"2份", note:"旭蟹 2 份", total:10000, deposit:5000, bal:5000},
+            {id:52, name:"潘芷伶", qty:"2份", note:"2 表", total:9000, deposit:0, bal:9000},
+            {id:53, name:"留健智", qty:"1份", note:"", total:4500, deposit:0, bal:4500}
+        ];
+
+         // 單點資料 (根據單據照片完整校對)
+        const singleOrders = [
+            {id:1, name:"潘秀花", items: {rice:1, grain:1,buddha:1,ball:1,lamb:1}, total:2600, deposit:1000, bal:1600, note:""},
+            {id:2, name:"孫乾隆", items: {rice:1,grain:1,buddha:1,shrimp:1, ball:2, trotter:1, fried:1}, total:4200, deposit:0, bal:4200, note:""},
+            {id:3, name:"羅文杏", items: {rice:1, grain:1, buddha:1,ball:1, lamb:1}, total:2600, deposit:0, bal:2600, note:"已提領"},
+            {id:4, name:"阿助", items: {rice:1, grain:1, ribs:1, ball:2}, total:2450, deposit:0, bal:2450, note:""},
+            {id:5, name:"阿助", items: {grain:1, ribs:1, ball:1, fried:1}, total:2200, deposit:0, bal:2200, note:""},
+            {id:6, name:"阿助", items: {sea:1, grain:1, buddha:1, fish:2,ribs:2, lamb:2}, total:4100, deposit:0, bal:4100, note:""},
+            {id:7, name:"阿助", items: {grain:1,buddha:2, fish:1, ball:1}, total:4200, deposit:0, bal:4200, note:""},
+            {id:8, name:"阿助", items: {sea:1, ball:2}, total:1300, deposit:0, bal:1300, note:""},
+            {id:9, name:"許麗珠", items: {sea:1,rice:1,shrimp:1,grain:1,buddha:1,ribs:1,ball:1}, total:3500, deposit:3500, bal:0, note:"已提領"},
+            {id:10, name:"李秀英", items: {rice:1, grain:1, ball:1}, total:1500, deposit:0, bal:1500, note:""},
+            {id:11, name:"周道正", items: {sea:1, rice:1, ball:1}, total:1250, deposit:0, bal:1250, note:""},
+            {id:12, name:"吳章珍", items: {sea:1, rice:1, ribs:1, ball:1}, total:1750, deposit:1750, bal:0, note:""},
+            {id:13, name:"鐘啟明", items: {buddha:1, ball:1, lamb:1}, total:1700, deposit:600, bal:1100, note:""},
+            {id:14, name:"張先生", items: {rice:2, shrimp:1, grain:1, buddha:1, fish:1,trotter:1, lamb:1}, total:4050, deposit:1000, bal:3050, note:""},
+            {id:15, name:"黃以德", items: {grain:1, fried:1}, total:1250, deposit:1250, bal:0, note:""},
+            {id:16, name:"林宗元", items: {sea:1, rice:1, shrimp:1, grain:1, buddha:1, fish:1, ribs:1, ball:1, trotter:1, lamb:1, fried:1}, total:5600, deposit:0, bal:5600, note:"全品項各1"},
+            {id:17, name:"陽新元", items: {sea:1, shrimp:1, fish:1, trotter:1, fried:1}, total:2500, deposit:1000, bal:1500, note:""},
+            {id:18, name:"潘阿蘭", items: {sea:1, rice:1, shrimp:1, buddha:1, ball:1}, total:2800, deposit:0, bal:2800, note:" 涼拌魷魚1份、凍貨;中午前領"},
+            {id:19, name:"林蕾夢", items: {sea:1, shrimp:1, ball:1, fried:1}, total:1900, deposit:1000, bal:900, note:""},
+            {id:20, name:"周麗珠", items: {sea:1, rice:1, grain:1, ball:1, lamb:1}, total:2350, deposit:0, bal:2350, note:""},
+            {id:21, name:"蔡慧貞", items: {sea:1, ball:1}, total:850, deposit:0, bal:850, note:""},
+            {id:22, name:"黃木來", items: {sea:2, rice:1, grain:1, buddha:1, ball:2}, total:3400, deposit:3400, bal:0, note:"已提領"},
+            {id:23, name:"張萬象", items: {sea:1, rice:1, grain:1, buddha:1, ball:1}, total:2550, deposit:2000, bal:550, note:""},
+            {id:24, name:"台大姐", items: {}, total:3900, deposit:0, bal:3900, note:"作廢"},
+            {id:25, name:"彭文喜", items: {sea:1, rice:1, ball:1}, total:1250, deposit:0, bal:1250, note:""},
+            {id:26, name:"花鹿米", items: {sea:2, rice:1}, total:1200, deposit:0, bal:1200, note:"海鮮羹：1加熱、1冷凍"},
+            {id:27, name:"黃秀美", items: {sea:2, ball:2}, total:1700, deposit:0, bal:1700, note:"冷凍貨"},
+            {id:28, name:"陳秀麗", items: {rice:1, grain:1,buddha:1, ball:1}, total:2100, deposit:1000, bal:1100, note:""},
+            {id:29, name:"潘先生（新良）", items: {buddha:1, fish:1, ball:1, lamb:1}, total:2050, deposit:2050, bal:0, note:""},
+            {id:30, name:"林玉蘭", items: {shrimp:1, grain:1,ball:1}, total:850, deposit:0, bal:850, note:""},
+            {id:31, name:"高米琪", items: {sea:1, rice:1, shrimp:1, grain:1, fish:1, ribs:1, ball:1}, total:3350, deposit:0, bal:3350, note:""},
+            {id:32, name:"張馥如", items: {sea:2, grain:1, ball:1, trotter:1}, total:2450, deposit:0, bal:2450, note:"已提領"},
+            {id:33, name:"林明輝", items: {grain:1, ball:1}, total:1600, deposit:0, bal:1600, note:""},
+            {id:34, name:"邱太太", items: {sea:3, buddha:3, ribs:3, ball:3}, total:5400, deposit:0, bal:5400, note:"(清蒸魚改醋魚3份)"},
+            {id:35, name:"徐哲晟", items: {ball:3}, total:1350, deposit:1350, bal:0, note:""},
+            {id:36, name:"落伯", items: {buddha:2, ball:1}, total:1750, deposit:1750, bal:0, note:"已提領"},
+            {id:37, name:"胡寬", items: {sea:4, rice:4, fish:4, ball:4}, total:7000, deposit:0, bal:7000, note:"(已提領)"},
+            {id:38, name:"郭麗玉", items: {sea:1, shrimp:1, ball:1}, total:1300, deposit:0, bal:1300, note:""},
+            {id:39, name:"蔡境添", items: {rice:1, grain:1, fish:1}, total:1550, deposit:1550, bal:0, note:"已付清"},
+            {id:40, name:"胡太太", items: {sea:2, rice:2, shrimp:2, grain:2, fish:2, ribs:2, ball:2, lamb:2}, total:8000, deposit:0, bal:8000, note:"炸芋頭捲2份、甜點2份"},
+            {id:41, name:"張坦", items: {sea:1, rice:1, fish:1, ball:1}, total:1750, deposit:0, bal:1750, note:""},
+            {id:42, name:"洪金鋒", items: {sea:1, shrimp:1, fish:1, ball:1}, total:1800, deposit:1800, bal:0, note:"已付清"},
+            {id:43, name:"鐘長志", items: {rice:1, shrimp:1, buddha:1, fish:1, ball:1}, total:2500, deposit:2500, bal:0, note:"已付清"},
+            {id:44, name:"涂慶華", items: {sea:1, rice:1, fried:1}, total:1400, deposit:1400, bal:0, note:"已付清"},
+            {id:45, name:"永昌阿香", items: {rice:1,grain:1,buddha:1,fish:1,ball:1}, total:2650, deposit:0, bal:2650, note:"已提領"},
+            {id:46, name:"李光榮", items: {grain:1, buddha:2, fish:1, ball:1}, total:2900, deposit:0, bal:2900, note:""},
+            {id:47, name:"后湖陳金花", items: {sea:1,shrimp:1, grain:1, fish:1, trotter:1, fried:1}, total:3150, deposit:3150, bal:0, note:"已付清"},
+            {id:48, name:"林春發", items: {sea:1, rice:1, shrimp:1,grain:1,buddha:1,ball:1}, total:0, deposit:0, bal:0, note:"(改初一晚上)"},
+            {id:49, name:"林淑美", items: {sea:1, shrimp:1, grain:1, fish:1, ribs:1, ball:1}, total:3000, deposit:0, bal:3000, note:""},
+            {id:50, name:"永安小婷", items: {ribs:1, trotter:1, fried:1}, total:1650, deposit:0, bal:1650, note:""},
+            {id:51, name:"留健智", items: {sea:3, rice:2, ball:1, lamb:1}, total:2900, deposit:0, bal:2900, note:""},
+            {id:52, name:"陳文輝", items: {sea:1, grain:1, buddha:1, fish:1}, total:2200, deposit:2200, bal:0, note:"已付清"}
+        ];
+
+        let currentTab = 'combo';
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.getElementById('tab-combo').className = tab === 'combo' ? 'flex-1 py-2 text-center tab-active' : 'flex-1 py-2 text-center text-blue-200';
+            document.getElementById('tab-single').className = tab === 'single' ? 'flex-1 py-2 text-center tab-active' : 'flex-1 py-2 text-center text-blue-200';
+            
+            // 更新桌機版表頭
+            const colQty = document.getElementById('col-qty');
+            const colNote = document.getElementById('col-note');
+            if (tab === 'combo') {
+                colQty.innerText = '套餐數量';
+                colNote.innerText = '另外單點 / 備註';
+                colNote.classList.remove('hidden');
+            } else {
+                colQty.innerText = '單點明細';
+                colNote.classList.add('hidden');
+            }
+
+            document.getElementById('searchInput').value = '';
+            handleSearch();
+        }
+
+        function render(filtered) {
+            const dBody = document.getElementById('desktopBody');
+            const mList = document.getElementById('mobileList');
+            const noRes = document.getElementById('noResult');
+            const count = document.getElementById('orderCount');
+
+            dBody.innerHTML = '';
+            mList.innerHTML = '';
+            count.innerText = `找到 ${filtered.length} 筆`;
+
+            if (filtered.length === 0) {
+                noRes.classList.remove('hidden');
+                return;
+            } else {
+                noRes.classList.add('hidden');
+            }
+
+            filtered.forEach(o => {
+                const balColor = o.bal === 0 ? 'text-green-600' : 'text-red-600 font-bold';
+
+                // --- 新增：自動轉換 items 為中文文字 ---
+                let itemDetail = "";
+                if (currentTab === 'single' && o.items) {
+                    itemDetail = Object.entries(o.items)
+                        .map(([key, qty]) => {
+                            // 從 dishList 找出對應的中文標籤
+                            const dish = dishList.find(d => d.key === key);
+                            return dish ? `${dish.label}x${qty}` : "";
+                        })
+                        .filter(text => text !== "") // 過濾掉找不到的項目
+                        .join("、");
+                    
+                    // 如果原本的 note 還有額外備註，就接在後面
+                    if (o.note) {
+                        itemDetail += ` (${o.note})`;
+                    }
+                } else {
+                    // 套餐模式則維持原本的顯示方式
+                    itemDetail = o.note || '-';
+                }
+                // ---------------------------------------
+
+                // 桌機版
+                let desktopRow = `
+                    <tr class="border-b hover:bg-blue-50 transition">
+                        <td class="p-4 text-gray-500">#${o.id}</td>
+                        <td class="p-4 font-medium">${o.name}</td>
+                        <td class="p-4 text-sm text-gray-800 font-semibold">${currentTab === 'combo' ? o.qty : itemDetail}</td>
+                `;
+                
+                if (currentTab === 'combo') {
+                    desktopRow += `<td class="p-4 text-sm text-gray-600 italic">${o.note || '-'}</td>`;
+                }
+
+                desktopRow += `
+                        <td class="p-4 text-sm font-semibold">$${o.total}</td>
+                        <td class="p-4 text-sm text-blue-500">$${o.deposit}</td>
+                        <td class="p-4 text-sm ${balColor}">$${o.bal}</td>
+                    </tr>
+                `;
+                dBody.innerHTML += desktopRow;
+
+                // 手機版
+                mList.innerHTML += `
+                    <div class="mobile-card">
+                        <div class="flex justify-between items-start mb-2">
+                            <span class="text-xs text-gray-400">編號 #${o.id}</span>
+                            ${o.bal === 0 ? '<span class="bg-green-100 text-green-700 text-xs px-2 py-1 rounded">已清</span>' : '<span class="bg-red-100 text-red-700 text-xs px-2 py-1 rounded">待收</span>'}
+                        </div>
+                        <div class="mb-3">
+                            <h3 class="text-xl font-bold text-gray-800">${o.name}</h3>
+                        </div>
+                        
+                        <div class="space-y-2 mb-4 text-sm">
+                            <div class="flex justify-between border-b border-gray-100 pb-1">
+                                <span class="text-gray-500">${currentTab === 'combo' ? '套餐數量' : '單點明細'}</span>
+                                <span class="font-bold text-blue-700">${currentTab === 'combo' ? o.qty : itemDetail}</span>
+                            </div>
+                            ${currentTab === 'combo' ? `
+                            <div class="flex justify-between border-b border-gray-100 pb-1">
+                                <span class="text-gray-500">另外單點</span>
+                                <span class="text-gray-800">${o.note || '無'}</span>
+                            </div>
+                            ` : ''}
+                        </div>
+                        
+                        <div class="grid grid-cols-3 gap-2 text-center text-xs pt-2 border-t bg-slate-50 p-2 rounded-lg">
+                            <div>
+                                <p class="text-gray-400 mb-1">總額</p>
+                                <p class="font-bold text-gray-700">$${o.total}</p>
+                            </div>
+                            <div>
+                                <p class="text-gray-400 mb-1">訂金</p>
+                                <p class="text-blue-500 font-bold">$${o.deposit}</p>
+                            </div>
+                            <div>
+                                <p class="text-gray-400 mb-1">應收</p>
+                                <p class="${balColor}">$${o.bal}</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+
+
+        function handleSearch() {
+            const q = document.getElementById('searchInput').value.toLowerCase();
+            const source = currentTab === 'combo' ? comboOrders : singleOrders;
+            const filtered = source.filter(o => 
+                o.name.toLowerCase().includes(q) || 
+                o.id.toString().includes(q) ||
+                (o.note && o.note.toLowerCase().includes(q))
+            );
+            render(filtered);
+        }
+
+        // 初始化
+        render(comboOrders);
+    </script>
+</body>
+</html>
